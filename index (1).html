@@ -1,0 +1,81 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><title>Forensic odontogram</title>
+<style>
+*{box-sizing:border-box}body{font:14px Arial,sans-serif;color:#202a32;margin:24px auto;max-width:1100px;padding:0 16px}h1{font-size:25px;margin-bottom:6px}h2{font-size:16px}input,select,button,textarea{font:inherit;padding:7px;border:1px solid #aab4bb;border-radius:4px}button{cursor:pointer;background:#edf2f4}label{display:inline-block;margin:5px}svg{width:100%;height:auto;display:block}svg [data-n]{cursor:pointer}#legend{display:flex;flex-wrap:wrap;gap:9px;font-size:12px}.sw{display:inline-block;width:14px;height:14px;border:1px solid #555;vertical-align:middle;margin-right:4px}table{border-collapse:collapse;width:100%;font-size:12px}td,th{border-bottom:1px solid #ccc;padding:5px;text-align:left}textarea{width:100%}#meta{white-space:pre-wrap}.toolbar{background:#f0f4f5;padding:12px;margin:12px 0} @page{size:landscape;margin:12mm}@media print{body{margin:0;padding:0;max-width:none}.toolbar,.entry,.screen{display:none!important}*{print-color-adjust:exact;-webkit-print-color-adjust:exact}#chart{break-inside:avoid}tr{break-inside:avoid}}
+
+.legendtitle{font-size:13px;letter-spacing:.06em;text-transform:uppercase}
+.figurecaption{font-size:11px;color:#52616a}
+@page{size:letter landscape;margin:12mm}
+@media print{
+body{font:11pt Arial,sans-serif;color:#182b30}
+h1{font-size:24pt;font-weight:600;letter-spacing:-.5pt;margin:0 0 8pt;border-bottom:1.5pt solid #345b5c;padding-bottom:9pt}
+#meta{font-size:10pt;margin:0 0 12pt;color:#36494e;overflow-wrap:anywhere}
+#figure{break-inside:avoid}
+#chart svg{width:100%;max-height:105mm}
+#legend{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5pt 10pt;font-size:9pt}
+#legend span{overflow-wrap:anywhere;display:flex;align-items:center;gap:4pt}
+#legend .sw,#legend svg{flex-shrink:0}
+.legendtitle{border-top:1px solid #b7c4c4;padding-top:8pt;margin:8pt 0}
+.figurecaption{margin-top:10pt;font-size:8pt}
+body[data-print-mode="figure"] #details{display:none!important}
+body[data-print-mode="full"] #details{break-before:page}
+#details h2{font-size:15pt;color:#345b5c;margin:0 0 10pt}
+#details table{font-size:10pt;table-layout:fixed}
+#details th{background:#e8efef;font-weight:600}
+#details td,#details th{padding:7pt;overflow-wrap:anywhere;vertical-align:top}
+#details th:first-child{width:8%}#details th:nth-child(2){width:20%}#details th:nth-child(3){width:40%}
+#details thead{display:table-header-group}
+#details h2:not(:first-child){margin-top:18pt}
+}
+</style><h1>Forensic Odontogram <small class="screen">v5.0</small></h1><div id="meta"></div>
+<div class="entry"><label>Case <input id="caseid"></label><label>Analyst <input id="analyst"></label><label>Date <input type="date" id="date"></label></div>
+<div class="toolbar"><div id="palette"></div><label>Label <input id="keylabel"></label><label>Color <select id="keycolor"></select><span id="stockpreview"></span></label><button id="add">Add swatch</button><label>Mode <select id="mode"><option value="part">Individual region</option><option value="whole">Whole tooth</option><option value="note">Tooth note</option></select></label><p>Select a labeled swatch, then click a crown, root or surface. Whole tooth mode replaces all region colors.</p><button id="pdf">Export report figure (PDF)</button> <button id="fullpdf">Export full examination (PDF)</button> <button id="save">Save editable case</button> <button id="load">Open saved case</button> <button id="reset">New case</button><input type="file" id="file" accept=".json" hidden></div>
+<section id="figure"><div id="chart"></div><h2 class="legendtitle">Dental findings key</h2><div id="legend"></div><p class="figurecaption">Universal numbering · Patient right at left · Schematic, not to scale.</p></section><section id="details"><h2>Recorded dental findings</h2><table><thead><tr><th>Tooth</th><th>Crown</th><th>Root and surface findings</th><th>Notes</th></tr></thead><tbody id="findings"></tbody></table><h2>General observations</h2><textarea class="entry" id="notes" rows="3"></textarea><div id="printnotes" style="white-space:pre-wrap"></div><p style="font-size:11px">Universal numbering • Patient right at left • Schematic, not to scale • Not examined is distinct from not present. X marks indicate explicitly absent regions.</p></section>
+<script>
+const $=id=>document.getElementById(id);
+let key={}, selected='UN', data={};
+const today=()=>{let d=new Date();return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-')};
+const blank=()=>({parts:{},note:''});
+for(let n=1;n<=32;n++)data[n]=blank();
+const fixed={UN:['Not examined','#e5e7eb'],P:['Present','#ffffff'],NP:['Not present','#ffffff'],AM:['Antemortem loss','#b89b79'],PM:['Postmortem loss','#83b5d1'],AR:['Amalgam restoration','#757575'],PC:['Porcelain crown','#fff0c9'],ER:['Erase','#e5e7eb']};
+const stock=['#e53935','#f48fb1','#ff9800','#ffd54f','#c49a35','#8d6e63','#8bc34a','#388e3c','#009688','#00bcd4','#1976d2','#303f9f','#8e24aa','#757575','#212121','diag','cross','horizontal','vertical','dots'];
+const labels=['Red','Pink','Orange','Yellow','Gold','Brown','Light green','Green','Teal','Cyan','Blue','Navy','Purple','Gray','Black','Diagonal lines','Crosshatching','Horizontal lines','Vertical lines','Dots'];
+const patterns={absent:'<path d="M1 1L7 7M1 7L7 1" stroke-width="2"/>',diag:'<path d="M-2 2L2 -2M0 8L8 0M6 10L10 6"/>',cross:'<path d="M0 0L8 8M0 8L8 0"/>',horizontal:'<path d="M0 4H8"/>',vertical:'<path d="M4 0V8"/>',dots:'<circle cx="4" cy="4" r="1.4" fill="#222"/>'};
+let swcount=0;const defs=()=>'<defs>'+Object.entries(patterns).map(([k,v])=>`<pattern id="${k}" width="8" height="8" patternUnits="userSpaceOnUse"><rect width="8" height="8" fill="white"/><g stroke="#222" stroke-width="1">${v}</g></pattern>`).join('')+'</defs>';
+const swatch=v=>patterns[v]?`<svg style="display:inline-block;width:22px;height:18px;vertical-align:middle" viewBox="0 0 22 18">${defs().replace(/id="/g,'id="sw'+(++swcount)+'-')}<rect width="22" height="18" fill="url(#sw${swcount}-${v})" stroke="#555"/></svg>`:`<i class="sw" style="background:${v}"></i>`;
+const color=k=>{let v=(key[k]||fixed[k]||fixed.UN)[1];return k==='NP'?'url(#absent)':patterns[v]?'url(#'+v+')':v;};
+$('keycolor').innerHTML=stock.map((v,i)=>`<option value="${v}">${labels[i]}</option>`).join('');
+$('keycolor').onchange=()=>{$('stockpreview').innerHTML=swatch($('keycolor').value)};
+$('keycolor').onchange();
+const name=k=>(key[k]||fixed[k]||fixed.UN)[0];
+function palette(){ $('palette').replaceChildren(); for(const [k,v] of Object.entries({...fixed,...key})){let b=document.createElement('button');b.innerHTML=swatch(k==='NP'?'absent':v[1])+' '+esc(v[0]);b.style.fontWeight=selected===k?'bold':'normal';b.style.outline=selected===k?'2px solid #222':'';b.onclick=()=>{selected=k;palette()};$('palette').append(b,' ');}}
+$('add').onclick=()=>{let label=$('keylabel').value.trim();if(!label)return;if(Object.values({...fixed,...key}).some(v=>v[1]===$('keycolor').value)){alert('This swatch already has a label.');return;}let k='k'+Date.now();key[k]=[label,$('keycolor').value];selected=k;$('keylabel').value='';palette();draw();};
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function draw(){let s='<svg viewBox="0 0 1040 350" xmlns="http://www.w3.org/2000/svg" aria-label="Dental chart">';
+s+=defs();const text=(x,y,t,size=12)=>`<text x="${x}" y="${y}" text-anchor="middle" font-size="${size}" fill="#263238">${t}</text>`;
+s+=text(520,15,'MAXILLARY',14)+text(520,344,'MANDIBULAR',14)+text(15,177,'R')+text(1025,177,'L');
+s+='<path d="M520 23V327 M30 174H1010" stroke="#b7bfc5" stroke-dasharray="4 4"/>';
+for(let r=0;r<2;r++)for(let i=0;i<16;i++){let n=r?32-i:i+1,d=data[n],x=55+i*62,y=r?213:137,side=r?275:75,posterior=i<5||i>10,molar=i<3||i>12,canine=i===5||i===10,fill=color(d.parts.crown),missing=d.parts.crown==='NP',top=r?'L':'B',bottom=r?'B':'L',left=i<8?'D':'M',right=i<8?'M':'D',center=posterior?'O':'I';
+s+=text(x,r?244:108,n);
+let outline=molar?'M-21 -17 Q-12 -24 0 -19 Q13 -24 21 -17 Q25 0 20 18 Q0 24 -20 18 Q-25 0 -21 -17Z':posterior?'M-16 -20 Q0 -25 16 -20 Q23 0 16 20 Q0 25 -16 20 Q-23 0 -16 -20Z':canine?'M0 -22 Q20 -12 17 7 Q0 23 -17 7 Q-20 -12 0 -22Z':'M-16 -15 Q0 -20 16 -15 L18 12 Q0 20 -18 12Z';
+s+=`<g transform="translate(${x},${y})"><defs><clipPath id="c${n}"><path d="${outline}"/></clipPath></defs><path data-n="${n}" d="${outline}" fill="${fill}" stroke="#34434a" stroke-width="1.4"/><g clip-path="url(#c${n})">`;
+let regions=[[top,'M-30 -30H30L8 -7H-8Z'],[bottom,'M-30 30H30L8 7H-8Z'],[left,'M-30 -30L-8 -7V7L-30 30Z'],[right,'M30 -30L8 -7V7L30 30Z'],[center,'M-8 -7H8V7H-8Z']];
+for(let [k,path] of regions)s+=`<path data-n="${n}" data-s="${k}" d="${path}" fill="${d.parts[k]?color(d.parts[k]):'transparent'}" stroke="#65727a" stroke-width=".7"><title>Tooth ${n}: ${k}</title></path>`;
+s+='</g>';if(missing)s+='<path d="M-13 -13L13 13M13 -13L-13 13" stroke="#333" stroke-width="2" pointer-events="none"/>';s+='</g>';
+let roots=molar?(r?2:3):(!r&&(i===3||i===12)?2:1);
+s+=`<g transform="translate(${x},${side}) scale(1,${r?-1:1})" data-n="${n}">`;
+for(let j=0;j<roots;j++){let a=(j-(roots-1)/2)*13;s+=`<path data-n="${n}" data-part="root${j+1}" d="M${a-6} 0 Q${a-8} -18 ${a-3} -31 Q${a+2} -38 ${a+5} -20 L${a+6} 0Z" fill="${color(d.parts["root"+(j+1)])}" stroke="#34434a"/>`;}
+s+=`<path data-n="${n}" data-part="crown" d="M-17 -2 Q-21 8 -16 16 Q0 23 16 16 Q21 8 17 -2Z" fill="${fill}" stroke="#34434a"/>`;
+if(missing)s+='<path d="M-16 -28L16 18M16 -28L-16 18" stroke="#333" stroke-width="2" pointer-events="none"/>';s+='</g>';
+} s+='</svg>';$('chart').innerHTML=s;
+$('legend').innerHTML=Object.entries({...fixed,...key}).filter(([k])=>k!=='ER').map(([k,v])=>`<span>${swatch(k==='NP'?'absent':v[1])}${esc(v[0])}</span>`).join('');
+$('findings').innerHTML=Object.entries(data).filter(([n,d])=>Object.keys(d.parts).length||d.note).map(([n,d])=>`<tr><td>${n}</td><td>${esc(name(d.parts.crown))}</td><td>${Object.entries(d.parts).filter(([k])=>k!=='crown').map(([k,v])=>esc(k+': '+name(v))).join('; ')}</td><td>${esc(d.note)}</td></tr>`).join('');
+$('meta').textContent=['Case: '+$('caseid').value,'Analyst: '+$('analyst').value,'Date: '+$('date').value].join('     |     ');$('printnotes').textContent=$('notes').value;}
+$('chart').onclick=e=>{let t=e.target.closest('[data-n]');if(!t)return;let n=+t.dataset.n,d=data[n],mode=$('mode').value;if(mode==='note'){let v=prompt('Tooth '+n+' notes',d.note);if(v!==null)d.note=v;}else if(mode==='whole'){let i=n<=16?n-1:32-n,r=n>16,roots=i<3||i>12?(r?2:3):(!r&&(i===3||i===12)?2:1);d.parts={};if(selected!=='ER'&&selected!=='UN'){d.parts.crown=selected;for(let j=1;j<=roots;j++)d.parts['root'+j]=selected;}}else{let k=t.dataset.s||t.dataset.part||'crown';if(selected==='ER'||selected==='UN'){if(k==='crown')delete d.parts.crown;else if(t.dataset.s)d.parts[k]='UN';else delete d.parts[k];}else d.parts[k]=selected;}draw();};
+for(let id of ['caseid','analyst','date','notes'])$(id).oninput=draw;
+function exportPDF(mode){draw();document.body.dataset.printMode=mode;window.print();}
+$('pdf').onclick=()=>exportPDF('figure');
+$('fullpdf').onclick=()=>exportPDF('full');
+$('save').onclick=()=>{let b=new Blob([JSON.stringify({version:3,key,data,meta:Object.fromEntries(['caseid','analyst','date','notes'].map(k=>[k,$(k).value]))},null,2)],{type:'application/json'}),a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=($('caseid').value||'odontogram')+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)};
+$('load').onclick=()=>$('file').click();$('file').onchange=async()=>{try{let v=JSON.parse(await $('file').files[0].text());if(![2,3].includes(v.version)||!v.key||!v.meta)throw Error();for(let [k,p] of Object.entries(v.key)){if(!/^k[0-9]+$/.test(k)||!Array.isArray(p)||typeof p[0]!=='string'||!(/^#[0-9a-f]{6}$/i.test(p[1])||Object.hasOwn(patterns,p[1])))throw Error();}for(let n=1;n<=32;n++){let d=v.data[n];if(!d||!d.parts||typeof d.note!=='string'||Object.values(d.parts).some(x=>!v.key[x]&&!fixed[x]))throw Error();}key=v.key;data=v.data;selected='UN';for(let k of ['caseid','analyst','date','notes'])$(k).value=v.meta[k]||'';palette();draw();}catch(e){alert('Invalid or older case file. Use the original version for version 1 cases.');}$('file').value='';};
+$('reset').onclick=()=>{if(confirm('Clear current case and color key? Save it first if needed.')){key={};selected='UN';for(let n=1;n<=32;n++)data[n]=blank();for(let k of ['caseid','analyst','date','notes'])$(k).value=''; $('date').value=today();palette();draw();}}; $('date').value=today();palette();draw();
+</script></html>
